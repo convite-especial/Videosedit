@@ -140,9 +140,23 @@ $('bgin').onchange = async e => { const f = e.target.files[0]; if (f) { await se
 kvGet('bg').then(b => b && setBg(b).catch(() => {}));
 
 /* ---------- desenho (layout do exemplo) ---------- */
-function layout(vw, vh) {
-  const land = vw > vh; const k = Math.min((land ? 0.92 : 0.75) * W / vw, 0.75 * H / vh);
-  const w = vw * k, h = vh * k; return { x: (W - w) / 2, y: H * 0.535 - h / 2, w, h };
+// molde fixo: o quadro do vídeo é sempre do mesmo tamanho e no mesmo lugar, em todos os vídeos
+const BOX = { x: (W - 810) / 2, y: 330, w: 810, h: 1440 };
+function layout() { return BOX; }
+const blurC = document.createElement('canvas'); blurC.width = 54; blurC.height = 96; const blurX = blurC.getContext('2d');
+function drawVideoInBox(c, src, sw, sh, b) {
+  const ar = sw / sh, bar = b.w / b.h;
+  c.save(); c.beginPath(); c.rect(b.x, b.y, b.w, b.h); c.clip();
+  if (Math.abs(ar - bar) / bar < 0.22) {
+    // formato parecido com o quadro: preenche cortando só as bordas
+    const k = Math.max(b.w / sw, b.h / sh); c.drawImage(src, b.x + (b.w - sw * k) / 2, b.y + (b.h - sh * k) / 2, sw * k, sh * k);
+  } else {
+    // formato muito diferente (deitado, quadrado): fundo do próprio vídeo desfocado + vídeo inteiro no meio
+    const k0 = Math.max(blurC.width / sw, blurC.height / sh); blurX.drawImage(src, (blurC.width - sw * k0) / 2, (blurC.height - sh * k0) / 2, sw * k0, sh * k0);
+    c.imageSmoothingQuality = 'low'; c.drawImage(blurC, b.x, b.y, b.w, b.h); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(b.x, b.y, b.w, b.h);
+    const k = Math.min(b.w / sw, b.h / sh); c.drawImage(src, b.x + (b.w - sw * k) / 2, b.y + (b.h - sh * k) / 2, sw * k, sh * k);
+  }
+  c.restore();
 }
 function wrap(c, text, maxW) {
   const out = []; let cur = '';
@@ -154,7 +168,7 @@ function drawFrame(c, it, vid, t) {
   if (bg) { const k = Math.max(W / bg.width, H / bg.height); c.drawImage(bg, (W - bg.width * k) / 2, (H - bg.height * k) / 2, bg.width * k, bg.height * k); }
   if (!it) return;
   const b = layout(it.vw, it.vh);
-  if (vid && vid.readyState >= 2) c.drawImage(vid, b.x, b.y, b.w, b.h); else if (it.poster) c.drawImage(it.poster, b.x, b.y, b.w, b.h);
+  if (vid && vid.readyState >= 2) drawVideoInBox(c, vid, vid.videoWidth, vid.videoHeight, b); else if (it.poster) drawVideoInBox(c, it.poster, it.poster.width, it.poster.height, b);
   // legenda: uma ou duas palavras, colorida, com contorno
   if (it.useCaps && it.caps) {
     const cap = it.caps.find(x => t >= x.start && t < x.end);
@@ -172,10 +186,11 @@ function drawFrame(c, it, vid, t) {
   if (it.title && it.title.trim()) {
     // diminui a letra sozinho se o título passar de 5 linhas, para nunca cortar texto
     let fs = +$('tsz').value * 7.2, lines; c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (;;) { c.font = `${fs}px Bangers, "Impact", sans-serif`; if ('letterSpacing' in c) c.letterSpacing = (fs * 0.03) + 'px'; lines = wrap(c, it.title.toUpperCase().trim(), W * 0.74); if (lines.length <= 5 || fs < 30) break; fs *= 0.92; }
+    for (;;) { c.font = `${fs}px Bangers, "Impact", sans-serif`; if ('letterSpacing' in c) c.letterSpacing = (fs * 0.03) + 'px'; lines = wrap(c, it.title.toUpperCase().trim(), W * 0.74); if (lines.length <= 4 || fs < 30) break; fs *= 0.92; }
     const lh = fs * 1.05, pw = 34, ph = 20;
     const bw = Math.max(...lines.map(l => c.measureText(l).width)) + pw * 2, bh = lines.length * lh + ph * 2;
-    let by = b.y - bh * 0.55; by = Math.max(by, H * 0.03);
+    // a caixa sempre termina no mesmo ponto (encostando no topo do vídeo); títulos maiores crescem para cima
+    const by = Math.max(b.y + 70 - bh, H * 0.02);
     c.save(); c.shadowColor = 'rgba(0,0,0,.25)'; c.shadowBlur = 18; c.shadowOffsetY = 6;
     c.beginPath(); c.roundRect((W - bw) / 2, by, bw, bh, 26); c.fillStyle = '#fff'; c.fill(); c.restore();
     c.fillStyle = '#111'; lines.forEach((l, i) => c.fillText(l, W / 2, by + ph + lh * (i + 0.5) + fs * 0.04)); if ('letterSpacing' in c) c.letterSpacing = '0px';
