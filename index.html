@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor automático de vídeos</title>
+<meta name="description" content="Editor de vídeo automático em lote para Reels, TikTok e Shorts. A pessoa adiciona vários vídeos e uma imagem de fundo; o app transcreve a narração em legendas curtas coloridas, cria o título a partir da narração numa caixa branca e exporta vídeos verticais 9:16 em fila, com download em zip. Detecta vídeos que já têm legenda.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&family=Bangers&family=Poppins:wght@800&display=swap">
+<style>
+/* VOICE: ferramenta de produção em série, direta
+   IDEA: uma linha de montagem: fila de vídeos entrando crus e saindo prontos
+   PICTURE: a prévia 9:16 ao vivo, grande, ao lado da fila
+   COLOUR and TYPE: branco/preto com vermelhão #ff4a1c; Sofia Sans Condensed 800 + Instrument Sans
+   LAYOUT: uma coluna no celular; prévia fixa à esquerda acima de 900px */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f4efec);--mut:light-dark(#5d5753,#a8a09b);--line:light-dark(#e4dfdc,#2e2622);--card:light-dark(#f6f3f1,#1c1512);--acc:#ff4a1c;--ok:light-dark(#0f7a3a,#4ade80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;line-height:1.05;margin:0}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px)}button,input,select,textarea{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+h1{font-size:clamp(32px,6vw,48px)}header p{margin:6px 0 0;color:var(--mut);max-width:62ch}header{padding-bottom:0}
+.wrap{display:grid;gap:28px;max-width:1240px;margin:0 auto}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,400px) minmax(0,1fr);align-items:start}.stage{position:sticky;top:16px}}
+.phone{position:relative;aspect-ratio:9/16;width:100%;max-width:400px;margin:0 auto;background:#000;border-radius:22px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.28)}
+.phone canvas{position:absolute;inset:0;width:100%;height:100%}
+.ctrl{display:flex;gap:10px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;cursor:pointer;position:relative}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.step{border-top:1px solid var(--line);padding:18px 0}.step:first-child{border-top:0;padding-top:0}
+.step h2{font-size:26px;margin-bottom:8px;display:flex;gap:10px;align-items:baseline}.step h2 span{color:var(--acc)}
+.hint,.small{color:var(--mut);font-size:14px;margin:0 0 10px}
+.pick{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.thumb{width:54px;height:96px;border-radius:8px;background:var(--card) center/cover;border:1px solid var(--line);flex:none}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.sz{display:grid;grid-template-columns:minmax(0,1fr) 2.5em;align-items:center;gap:8px}
+.sz label{grid-column:1/-1;font-weight:600;font-size:14px}.sz input{width:100%;accent-color:var(--acc);height:40px}.sz output{text-align:right}
+select{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font-size:16px}
+.f{font-weight:600;font-size:14px;display:block;margin-bottom:4px}
+.bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.sum{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin:10px 0}.sum b{color:var(--ink);font-variant-numeric:tabular-nums}
+.q{display:grid;gap:10px;margin-top:12px}
+.it{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.it.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.it img{width:56px;height:100px;object-fit:cover;border-radius:8px;background:#000;cursor:pointer}
+.it .top{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.st{font-size:13px;font-weight:600}.st.ok{color:var(--ok)}.st.err{color:#e5361a}
+.it textarea{width:100%;font-size:15px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical;margin-top:6px;text-transform:uppercase}
+.it .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.it .row .btn{min-height:40px;padding:0 12px;font-size:14px}.it select{min-height:40px;width:auto;font-size:14px}
+.note{font-size:13px;color:var(--mut)}
+#rc{position:fixed;left:-9999px;top:0;width:10px;height:10px}
+</style>
+<header class="band">
+  <h1>Editor automático de vídeos</h1>
+  <p>Adicione vários vídeos de uma vez: o app coloca o fundo, o título e a legenda da narração e grava um atrás do outro. Tudo roda no seu aparelho; o título usa a sua chave grátis do Google.</p>
+</header>
+
+<main class="band wrap">
+  <section class="stage" aria-label="Pré-visualização">
+    <div class="phone"><canvas id="cv" width="1080" height="1920"></canvas></div>
+    <div class="ctrl"><button class="btn" id="play" disabled>▶ Assistir prévia</button></div>
+    <p class="note" id="pvname" style="text-align:center"></p>
+  </section>
+
+  <section aria-label="Etapas">
+    <div class="step">
+      <h2><span>1</span> Estilo</h2>
+      <div class="pick" style="margin-bottom:14px">
+        <div class="thumb" id="bgthumb"></div>
+        <div><label class="btn">Imagem de fundo<input type="file" id="bgin" accept="image/*"></label>
+        <p class="small" style="margin:6px 0 0">Fica salva neste aparelho.</p></div>
+      </div>
+      <div class="grid2">
+        <div class="sz"><label for="tsz">Tamanho do título</label><input type="range" id="tsz" min="6" max="14" value="10"><output id="tszo">10</output></div>
+        <div class="sz"><label for="csz">Tamanho da legenda</label><input type="range" id="csz" min="5" max="12" value="8"><output id="cszo">8</output></div>
+        <div><label class="f" for="tmode">Título e correção da legenda</label>
+          <select id="tmode"><option value="ai">Com IA do Google (chave grátis)</option><option value="auto">Automático (sem IA)</option></select></div>
+        <div><label class="f" for="gkey">Chave do Google AI Studio</label>
+          <input id="gkey" type="password" autocomplete="off" placeholder="Cole aqui sua chave" style="width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font-size:16px"></div>
+        <div><label class="f" for="gmodel">Modelo de IA</label>
+          <select id="gmodel"><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (rápido)</option><option value="gemma-4-26b-a4b-it">Gemma 4 (mais lento)</option></select></div>
+        <div><label class="f" for="spd">Velocidade de gravação</label>
+          <select id="spd"><option value="1">Normal (celular)</option><option value="2">Rápida 2x (computador)</option></select></div>
+        <div><label class="f" for="ccol">Cor da legenda</label>
+          <select id="ccol"><option value="#FFFFFF">Branca</option><option value="rand">Variar entre vídeos</option><option value="#FFE81A">Amarela</option><option value="#3CFF2E">Verde</option></select></div>
+      </div>
+    </div>
+
+    <div class="step">
+      <h2><span>2</span> Vídeos</h2>
+      <p class="hint">Escolha quantos quiser. O app prepara todos e grava um por vez (um vídeo de 20 s leva uns 20 s para gravar). Deixe a tela ligada e o app aberto.</p>
+      <div class="ctrl" style="justify-content:flex-start;margin:0">
+        <label class="btn pri">+ Adicionar vídeos<input type="file" id="vin" accept="video/*" multiple></label>
+        <button class="btn" id="zip" disabled>⬇ Baixar todos</button>
+        <button class="btn" id="clear" disabled>Limpar baixados</button>
+      </div>
+      <div class="sum" id="sum"></div>
+      <div class="bar" id="mbar" hidden><i id="mfill"></i></div>
+      <p class="note" id="mtxt"></p>
+      <div class="q" id="q"></div>
+    </div>
+  </section>
+</main>
+<canvas id="rc" width="1080" height="1920" aria-hidden="true"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js"></script>
+<script type="module">
+{
+const $ = s => document.getElementById(s);
+const W = 1080, H = 1920;
+const cv = $('cv'), cx = cv.getContext('2d'), rc = $('rc'), rx = rc.getContext('2d');
+const Q = []; let sel = null, bg = null, uid = 0, ac = null;
+const COLORS = ['#FFE81A', '#3CFF2E', '#FFFFFF'];
+
+/* ---------- preferências ---------- */
+const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+for (const id of ['tsz', 'csz', 'ccol', 'spd', 'tmode', 'gkey', 'gmodel']) { const v = ls.get('ed-' + id); if (v) $(id).value = v; }
+['tsz', 'csz'].forEach(id => { $(id + 'o').textContent = $(id).value; $(id).oninput = () => { $(id + 'o').textContent = $(id).value; ls.set('ed-' + id, $(id).value); drawPreview(); }; });
+$('spd').onchange = () => ls.set('ed-spd', $('spd').value);
+$('tmode').onchange = () => ls.set('ed-tmode', $('tmode').value);
+$('gkey').onchange = () => ls.set('ed-gkey', $('gkey').value.trim());
+$('gmodel').onchange = () => ls.set('ed-gmodel', $('gmodel').value);
+$('ccol').onchange = () => { ls.set('ed-ccol', $('ccol').value); Q.forEach(it => it.color = pickColor(it.id)); drawPreview(); };
+const pickColor = n => !$('ccol').value ? '#FFFFFF' : $('ccol').value === 'rand' ? COLORS[n % COLORS.length] : $('ccol').value;
+
+function idb() { return new Promise((ok, no) => { try { const r = indexedDB.open('editor-video', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); } }); }
+async function kvSet(k, v) { try { (await idb()).transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) {} }
+async function kvGet(k) { try { const db = await idb(); return await new Promise(ok => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }); } catch (e) { return null; } }
+async function setBg(blob) { const img = new Image(), u = URL.createObjectURL(blob); await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = u; }); bg = img; $('bgthumb').style.backgroundImage = `url(${u})`; drawPreview(); }
+$('bgin').onchange = async e => { const f = e.target.files[0]; if (f) { await setBg(f); kvSet('bg', f); } };
+kvGet('bg').then(b => b && setBg(b).catch(() => {}));
+
+/* ---------- desenho (layout do exemplo) ---------- */
+function layout(vw, vh) {
+  const land = vw > vh; const k = Math.min((land ? 0.92 : 0.75) * W / vw, 0.75 * H / vh);
+  const w = vw * k, h = vh * k; return { x: (W - w) / 2, y: H * 0.535 - h / 2, w, h };
+}
+function wrap(c, text, maxW) {
+  const out = []; let cur = '';
+  for (const w of text.split(/\s+/).filter(Boolean)) { const t = cur ? cur + ' ' + w : w; if (c.measureText(t).width > maxW && cur) { out.push(cur); cur = w; } else cur = t; }
+  if (cur) out.push(cur); return out;
+}
+function drawFrame(c, it, vid, t) {
+  c.fillStyle = '#f5a300'; c.fillRect(0, 0, W, H);
+  if (bg) { const k = Math.max(W / bg.width, H / bg.height); c.drawImage(bg, (W - bg.width * k) / 2, (H - bg.height * k) / 2, bg.width * k, bg.height * k); }
+  if (!it) return;
+  const b = layout(it.vw, it.vh);
+  if (vid && vid.readyState >= 2) c.drawImage(vid, b.x, b.y, b.w, b.h); else if (it.poster) c.drawImage(it.poster, b.x, b.y, b.w, b.h);
+  // legenda: uma ou duas palavras, colorida, com contorno
+  if (it.useCaps && it.caps) {
+    const cap = it.caps.find(x => t >= x.start && t < x.end);
+    if (cap) {
+      // fonte grossa arredondada, letras normais (não tudo maiúsculo), contorno preto e sombra
+      const fs = +$('csz').value * 11; c.font = `800 ${fs}px Poppins, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+      const txt = cap.text.charAt(0).toUpperCase() + cap.text.slice(1);
+      const lines = wrap(c, txt, b.w * 0.9).slice(0, 2); const y0 = b.y + b.h * 0.68 - (lines.length - 1) * fs * 0.55;
+      lines.forEach((l, i) => { const y = y0 + i * fs * 1.1;
+        c.save(); c.lineWidth = fs * 0.3; c.strokeStyle = '#000'; c.shadowColor = 'rgba(0,0,0,.75)'; c.shadowOffsetX = fs * 0.06; c.shadowOffsetY = fs * 0.09; c.shadowBlur = fs * 0.05; c.strokeText(l, W / 2, y); c.restore();
+        c.fillStyle = it.color; c.fillText(l, W / 2, y); });
+    }
+  }
+  // título: caixa branca encostada no topo do vídeo
+  if (it.title && it.title.trim()) {
+    // diminui a letra sozinho se o título passar de 5 linhas, para nunca cortar texto
+    let fs = +$('tsz').value * 7.2, lines; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (;;) { c.font = `${fs}px Bangers, "Impact", sans-serif`; if ('letterSpacing' in c) c.letterSpacing = (fs * 0.03) + 'px'; lines = wrap(c, it.title.toUpperCase().trim(), W * 0.74); if (lines.length <= 5 || fs < 30) break; fs *= 0.92; }
+    const lh = fs * 1.05, pw = 34, ph = 20;
+    const bw = Math.max(...lines.map(l => c.measureText(l).width)) + pw * 2, bh = lines.length * lh + ph * 2;
+    let by = b.y - bh * 0.55; by = Math.max(by, H * 0.03);
+    c.save(); c.shadowColor = 'rgba(0,0,0,.25)'; c.shadowBlur = 18; c.shadowOffsetY = 6;
+    c.beginPath(); c.roundRect((W - bw) / 2, by, bw, bh, 26); c.fillStyle = '#fff'; c.fill(); c.restore();
+    c.fillStyle = '#111'; lines.forEach((l, i) => c.fillText(l, W / 2, by + ph + lh * (i + 0.5) + fs * 0.04)); if ('letterSpacing' in c) c.letterSpacing = '0px';
+  }
+}
+
+/* ---------- prévia ---------- */
+const pv = document.createElement('video'); pv.muted = false; pv.playsInline = true; pv.preload = 'auto';
+let praf = 0;
+function drawPreview() { const it = Q.find(x => x.id === sel); drawFrame(cx, it, it && pv.dataset.id == it.id ? pv : null, pv.currentTime || 0); }
+function ploop() { drawPreview(); if (!pv.paused) praf = requestAnimationFrame(ploop); }
+pv.onplay = () => { $('play').textContent = '❚❚ Pausar'; ploop(); };
+pv.onpause = pv.onended = () => { $('play').textContent = '▶ Assistir prévia'; cancelAnimationFrame(praf); drawPreview(); };
+pv.onseeked = pv.onloadeddata = drawPreview;
+function select(id) {
+  sel = id; const it = Q.find(x => x.id === id); pv.pause();
+  if (it) { pv.dataset.id = id; pv.src = it.url; $('play').disabled = false; $('pvname').textContent = it.name; }
+  document.querySelectorAll('.it').forEach(e => e.classList.toggle('sel', +e.dataset.id === id)); drawPreview();
+}
+$('play').onclick = () => { if (pv.paused) { if (pv.ended) pv.currentTime = 0; pv.play().catch(() => {}); } else pv.pause(); };
+
+/* ---------- título a partir da narração ---------- */
+const HOOKS = ['MAS OLHA SÓ O QUE ACONTECEU', 'OLHA SÓ', 'MAS NINGUÉM ESPERAVA O QUE VEIO DEPOIS', 'OLHA SÓ ISSO'];
+function autoTitle(text) {
+  // pega só a primeira ideia da narração (até a 1ª vírgula depois de 6 palavras, no máximo 14) e põe um gancho
+  const t = (text || '').replace(/\s+/g, ' ').trim(); if (!t) return '';
+  const w = (t.match(/[^.!?]+[.!?]?/g) || [t])[0].trim().split(' ');
+  let end = Math.min(w.length, 14);
+  for (let k = 5; k < Math.min(w.length, 14); k++) if (/,$/.test(w[k]) && !/^quando$/i.test(w[0])) { end = k + 1; break; }
+  if (/^quando$/i.test(w[0])) { let c = 0; for (let k = 3; k < Math.min(w.length, 18); k++) if (/,$/.test(w[k]) && ++c === 2) { end = k + 1; break; } if (!c || end > 18) end = Math.min(w.length, 16); }
+  let s = w.slice(0, end).join(' ').replace(/[,.;:!]+$/, '').replace(/\s+(e|de|da|do|que|a|o|com|pra|para|em|no|na|mas)$/i, '').trim();
+  if (!/\?$/.test(s)) { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0; s += ' ' + HOOKS[h % HOOKS.length]; }
+  return s.toUpperCase();
+}
+
+/* ---------- título e correção da legenda com o Claude (se acabar o limite, usa o automático) ---------- */
+let aiPausedUntil = 0; const exhausted = {};
+const STYLE = ['ESSE HOMEM GANHA MUITO BEM PARA TROCAR LÂMPADAS MAS OLHA A ALTURA QUE ELE SOBE',
+  'ESSE HOMEM QUIS FAZER BONITO PARA A MULHER, LEVOU ELA NO RESTAURANTE PARA COMER MAS NÃO TINHA DINHEIRO',
+  'ESSE GAROTO SÓ QUERIA TRABALHAR DE MASSAGISTA MAS OLHA SÓ O QUE FIZERAM COM ELE',
+  'ISSO QUE ACONTECE QUANDO VOCÊ COMPRA SUCO NO COPO GRANDE NO MCDONALD\'S OLHA AÍ',
+  'ESSAS PEDRAS TEM VALOR SE EU ACHAR ALGUMA POSSO PEDIR AS CONTAS OLHA AÍ'];
+async function aiTitle(it, chunks) {
+  const key = $('gkey').value.trim();
+  if ($('tmode').value !== 'ai' || !key || Date.now() < aiPausedUntil) return null;
+  const segs = chunks.map(c => c.text.trim());
+  const prompt = `Você edita vídeos curtos virais (Reels/TikTok) em português do Brasil.
+A transcrição abaixo foi feita por um reconhecedor de voz automático e pode ter palavras erradas (ex.: "suspo" em vez de "susto", "espua" em vez de "espuma").
+
+Tarefa 1 — TÍTULO: escreva um título no MESMO estilo destes exemplos reais do canal:
+${STYLE.map(x => '- ' + x).join('\n')}
+Regras: 10 a 18 palavras; linguagem simples e popular; resuma a situação do vídeo com as suas palavras (não copie a primeira frase da narração); termine com UM único gancho curto como "OLHA SÓ", "OLHA AÍ" ou "MAS OLHA SÓ O QUE ACONTECEU" (nunca dois ganchos, não repita "OLHA" e use "MAS" no máximo uma vez); não conte o final; tudo em MAIÚSCULAS; sem emojis, hashtags ou aspas.
+
+Tarefa 2 — LEGENDAS: corrija só os erros de reconhecimento em cada trecho, sem mudar o sentido, sem juntar nem separar trechos. Devolva exatamente ${segs.length} trechos, na mesma ordem.
+
+Trechos:
+${JSON.stringify(segs)}
+
+Responda só com JSON: {"titulo": "...", "trechos": ["...", ...]}`;
+  // modelo escolhido primeiro; se o limite dele acabar, passa para o reserva
+  const models = [...new Set([$('gmodel').value, 'gemini-3.5-flash-lite', 'gemma-4-26b-a4b-it', 'gemma-4-31b-it'])].filter(m => !(exhausted[m] > Date.now()));
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 45000);
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 4096 } }) });
+        clearTimeout(to);
+        if (res.status === 429) {
+          const t = await res.text();
+          if (/per.?day|PerDay|daily/i.test(t) || attempt === 1) { exhausted[model] = Date.now() + 60 * 60 * 1000; break; }
+          $('mtxt').textContent = 'Muitos pedidos por minuto: aguardando…'; await new Promise(r => setTimeout(r, 20000)); continue;
+        }
+        if (res.status === 400 || res.status === 401 || res.status === 403) { $('mtxt').textContent = 'A chave do Google não foi aceita (erro ' + res.status + '). Confira a chave nas configurações.'; aiPausedUntil = Date.now() + 5 * 60 * 1000; return null; }
+        if (!res.ok) break;
+        const data = await res.json();
+        const txt = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+        const m = txt.match(/\{[\s\S]*\}/); if (!m) continue;
+        const r = JSON.parse(m[0]);
+        let title = typeof r.titulo === 'string' ? r.titulo.replace(/["#*]/g, '').replace(/\s+/g, ' ').trim().toUpperCase() : '';
+        // se vier com dois ganchos ("... MAS OLHA SÓ ... OLHA AÍ"), tira o último
+        if ((title.match(/\bOLHA\b/g) || []).length > 1) title = title.replace(/\s+OLHA\s+(AÍ|SÓ|ISSO)\s*[!.]*$/, '');
+        if ((title.match(/\bMAS\b/g) || []).length > 1) title = title.replace(/\s+MAS(\s+OLHA\b[^]*)$/, '$1');
+        const fixed = Array.isArray(r.trechos) && r.trechos.length === segs.length && r.trechos.every(x => typeof x === 'string') ? r.trechos : null;
+        if (title) { if (model !== $('gmodel').value) $('mtxt').textContent = 'Limite do modelo principal acabou hoje: usando o reserva (' + model + ').'; return { title, fixed }; }
+      } catch (e) { console.warn(e); if (e && e.name === 'AbortError') { aiPausedUntil = Date.now() + 5 * 60 * 1000; $('mtxt').textContent = 'A IA do Google não respondeu: usando título automático por 5 minutos.'; return null; } await new Promise(r => setTimeout(r, 3000)); }
+    }
+  }
+  return null;
+}
+
+/* ---------- legendas curtas (1–2 palavras) ---------- */
+function splitCaps(chunks, dur) {
+  const out = [];
+  chunks.forEach((c, i) => {
+    const s = c.start ?? 0; let e = c.end ?? (chunks[i + 1]?.start ?? dur); if (!(e > s)) e = s + 1.5;
+    const words = c.text.trim().replace(/[.,!?;:"“”]/g, '').split(/\s+/).filter(Boolean); if (!words.length) return;
+    const groups = []; let g = [];
+    for (const w of words) { g.push(w); if (g.length >= 2 || g.join(' ').length >= 11 || w.length >= 9) { groups.push(g.join(' ')); g = []; } }
+    if (g.length) groups.push(g.join(' '));
+    const total = groups.reduce((a, x) => a + x.length + 2, 0); let t = s;
+    groups.forEach(x => { const d = (e - s) * (x.length + 2) / total; out.push({ start: t, end: t + d, text: x }); t += d; });
+  });
+  return out;
+}
+
+/* ---------- reconhecimento de voz (worker) ---------- */
+const WORKER_SRC = "import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6';\nenv.allowLocalModels = false;\nlet asr = null;\nself.onmessage = async (ev) => {\n  const { type, audio } = ev.data;\n  try {\n    if (!asr) {\n      const files = {};\n      asr = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', { dtype: 'q8', device: 'wasm',\n        progress_callback: p => { if (p.status === 'progress' && p.total) { files[p.file] = [p.loaded, p.total]; const v = Object.values(files); self.postMessage({ type: 'progress', done: v.reduce((a, x) => a + x[0], 0), total: v.reduce((a, x) => a + x[1], 0) }); } } });\n    }\n    self.postMessage({ type: 'stage', text: 'Ouvindo a narração e escrevendo a legenda…' });\n    const out = await asr(audio, { language: 'portuguese', task: 'transcribe', return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 });\n    self.postMessage({ type: 'result', text: out.text || '', chunks: (out.chunks || []).map(c => ({ start: c.timestamp[0], end: c.timestamp[1], text: c.text })) });\n  } catch (e) { self.postMessage({ type: 'error', message: String(e && e.message || e) }); }\n};";
+let worker = null, wjob = null;
+function asr(audio) {
+  if (!worker) {
+    worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })), { type: 'module' });
+    worker.onmessage = e => { const m = e.data; if (!wjob) return;
+      if (m.type === 'progress') wjob.onp(`Baixando o reconhecedor de voz (só na 1ª vez): ${(m.done / 1048576).toFixed(0)} de ${(m.total / 1048576).toFixed(0)} MB`, m.done / m.total);
+      else if (m.type === 'stage') wjob.onp(m.text.startsWith('Ouvindo') ? 'Escrevendo a legenda…' : m.text);
+      else if (m.type === 'result') wjob.ok(m); else if (m.type === 'error') wjob.no(new Error(m.message)); };
+    worker.onerror = e => wjob && wjob.no(new Error(e.message || 'Erro no reconhecedor de voz'));
+  }
+  return (onp) => new Promise((ok, no) => { wjob = { ok, no, onp }; worker.postMessage({ type: 'transcribe', audio }, [audio.buffer]); });
+}
+
+/* ---------- detector de legenda já existente (OCR local) ---------- */
+let tess = null;
+async function getTess() {
+  if (tess) return tess;
+  const make = Tesseract.createWorker('por', 1);
+  tess = await Promise.race([make, new Promise((_, no) => setTimeout(() => no(new Error('OCR demorou demais')), 60000))]);
+  return tess;
+}
+async function hasBurnedCaptions(it) {
+  const t = await getTess(); const v = document.createElement('video'); v.muted = true; v.src = it.url; v.preload = 'auto';
+  await new Promise(ok => { v.onloadeddata = ok; v.onerror = ok; });
+  const cw = 480, ch = Math.round(480 * it.vh / it.vw); const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d', { willReadFrequently: true });
+  const N = 6, frames = [];
+  for (let i = 0; i < N; i++) {
+    v.currentTime = it.dur * (0.12 + 0.76 * i / (N - 1)); await new Promise(ok => { v.onseeked = ok; setTimeout(ok, 3000); });
+    g.drawImage(v, 0, 0, cw, ch);
+    // legendas costumam ser letras claras com contorno escuro: deixa só o que é bem claro, em preto sobre branco
+    const d = g.getImageData(0, 0, cw, ch), px = d.data;
+    for (let j = 0; j < px.length; j += 4) { const v2 = Math.max(px[j], px[j + 1], px[j + 2]) > 215 ? 0 : 255; px[j] = px[j + 1] = px[j + 2] = v2; }
+    g.putImageData(d, 0, 0);
+    const r = await t.recognize(c, {}, { blocks: true });
+    const words = []; (r.data.blocks || []).forEach(b => b.paragraphs.forEach(p => p.lines.forEach(l => l.words.forEach(w => words.push(w)))));
+    frames.push(words.filter(w => w.confidence >= 65 && /[A-Za-zÀ-ÿ]{2,}/.test(w.text)).map(w => {
+      const x = (w.bbox.x0 + w.bbox.x1) / 2 / cw, y = (w.bbox.y0 + w.bbox.y1) / 2 / ch;
+      return { key: w.text.toLowerCase().replace(/[^a-zà-ÿ0-9]/g, '') + '@' + Math.round(x * 8) + ',' + Math.round(y * 8), x, y, len: w.text.replace(/[^A-Za-zÀ-ÿ]/g, '').length, conf: w.confidence };
+    }));
+  }
+  const count = {}; frames.forEach(f => new Set(f.map(w => w.key)).forEach(k => count[k] = (count[k] || 0) + 1));
+  // texto parado no mesmo lugar (marca d'água, logotipo, título fixo) é ignorado
+  const capFrames = frames.filter(f => f.some(w => count[w.key] < Math.ceil(N / 2) && w.len >= 3 && w.conf >= 85 && w.x > 0.12 && w.x < 0.88)).length;
+  return capFrames >= 3;
+}
+
+/* ---------- fila ---------- */
+function audioCtx() { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; }
+$('vin').onchange = async e => {
+  audioCtx();
+  for (const f of e.target.files) {
+    const it = { id: ++uid, file: f, name: f.name, url: URL.createObjectURL(f), st: 'Na fila', stc: '', p: null, title: '', caps: null, useCaps: true, capsMode: 'auto', color: pickColor(uid), blob: null };
+    Q.push(it); addRow(it);
+  }
+  e.target.value = ''; if (sel == null && Q.length) select(Q[0].id); update(); pump();
+};
+function addRow(it) {
+  const el = document.createElement('div'); el.className = 'it'; el.dataset.id = it.id;
+  el.innerHTML = `<img alt="Ver prévia"><div><div class="top"><span class="st"></span><span class="note nm"></span></div><div class="bar"><i></i></div>
+  <textarea rows="2" aria-label="Título" placeholder="Título"></textarea>
+  <div class="row"><select aria-label="Legenda"><option value="auto">Legenda: automático</option><option value="on">Legenda: colocar</option><option value="off">Legenda: não colocar</option></select>
+  <button class="btn sv" hidden>⬇ Salvar</button><button class="btn rm">Remover</button></div><div class="note msg"></div></div>`;
+  el.querySelector('.nm').textContent = it.name;
+  el.querySelector('img').onclick = () => select(it.id);
+  const ta = el.querySelector('textarea'); ta.oninput = () => { it.title = ta.value; if (sel === it.id) drawPreview(); }; ta.onfocus = () => select(it.id);
+  const sl = el.querySelector('select'); sl.onchange = () => { it.capsMode = sl.value; it.useCaps = sl.value === 'on' || (sl.value === 'auto' && !it.burned); refresh(it); drawPreview(); };
+  el.querySelector('.rm').onclick = () => { if (it.busy) return; Q.splice(Q.indexOf(it), 1); el.remove(); if (sel === it.id) select(Q[0]?.id ?? null); update(); };
+  el.querySelector('.sv').onclick = () => saveOne(it, el.querySelector('.msg'));
+  it.el = el; $('q').append(el); refresh(it);
+}
+function refresh(it) {
+  const e = it.el; if (!e) return; const st = e.querySelector('.st'); st.textContent = it.st; st.className = 'st ' + it.stc;
+  e.querySelector('.bar').hidden = it.p == null; e.querySelector('.bar i').style.width = (it.p || 0) * 100 + '%';
+  const ta = e.querySelector('textarea'); if (document.activeElement !== ta) ta.value = it.title;
+  e.querySelector('select').value = it.capsMode; e.querySelector('.sv').hidden = !it.blob;
+  if (it.thumb) e.querySelector('img').src = it.thumb;
+  e.querySelector('.msg').textContent = it.burned && it.capsMode === 'auto' ? 'Já tem legenda no vídeo: não vou colocar outra.' : (it.msg || '');
+}
+function set(it, st, p, stc) { it.st = st; it.p = p; it.stc = stc || ''; refresh(it); update(); }
+function update() {
+  const n = Q.length, done = Q.filter(x => x.blob).length, err = Q.filter(x => x.stc === 'err').length;
+  $('sum').innerHTML = n ? `<span><b>${n}</b> na fila</span><span><b>${done}</b> prontos</span>${err ? `<span><b>${err}</b> com erro</span>` : ''}` : '';
+  $('zip').disabled = !Q.some(x => x.blob && !x.saved); $('clear').disabled = !Q.some(x => x.saved);
+  $('mbar').hidden = !n; $('mfill').style.width = (n ? done / n * 100 : 0) + '%';
+}
+
+/* preparar (vários à frente) e gravar (um por vez) rodam em paralelo */
+let preparing = false, rendering = false;
+function pump() { prepLoop(); renderLoop(); }
+async function prepLoop() {
+  if (preparing) return; preparing = true;
+  for (;;) {
+    // prepara no máximo 3 à frente da gravação, para não encher a memória
+    if (Q.filter(x => x.prepared && !x.blob && !x.failed).length >= 3) break;
+    const it = Q.find(x => !x.prepared && !x.failed); if (!it) break; await prepare(it); renderLoop();
+  }
+  preparing = false;
+}
+async function renderLoop() {
+  if (rendering) return; rendering = true;
+  for (;;) { const it = Q.find(x => x.prepared && !x.blob && !x.failed); if (!it) break; await render(it); prepLoop(); }
+  rendering = false; $('mtxt').textContent = Q.length && Q.every(x => x.blob || x.failed) ? 'Fila concluída. Baixe os vídeos.' : '';
+}
+async function prepare(it) {
+  try {
+    it.busy = true; set(it, 'Lendo o vídeo…', null);
+    const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.src = it.url;
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('formato de vídeo não suportado')); });
+    it.vw = v.videoWidth || 9; it.vh = v.videoHeight || 16; it.dur = v.duration;
+    v.currentTime = Math.min(1, it.dur / 3); await new Promise(ok => { v.onseeked = ok; setTimeout(ok, 2000); });
+    const tc = document.createElement('canvas'); tc.width = 112; tc.height = Math.round(112 * it.vh / it.vw); tc.getContext('2d').drawImage(v, 0, 0, tc.width, tc.height);
+    it.thumb = tc.toDataURL('image/jpeg', .7); const pc = document.createElement('canvas'); pc.width = 360; pc.height = Math.round(360 * it.vh / it.vw); pc.getContext('2d').drawImage(v, 0, 0, pc.width, pc.height); it.poster = pc;
+    if (sel === it.id) drawPreview();
+    set(it, 'Separando o áudio…', null);
+    try { it.audio = await audioCtx().decodeAudioData(await it.file.arrayBuffer()); } catch (e) { it.audio = null; }
+    // procura legenda no vídeo e transcreve a narração ao mesmo tempo
+    const ocr = Promise.race([hasBurnedCaptions(it), new Promise((_, no) => setTimeout(() => no(new Error('tempo esgotado')), 90000))]).catch(e => { console.warn(e); return false; });
+    let r = null;
+    if (it.audio) {
+      const off = new OfflineAudioContext(1, Math.ceil(it.audio.duration * 16000), 16000); const s = off.createBufferSource(); s.buffer = it.audio; s.connect(off.destination); s.start();
+      const a16 = (await off.startRendering()).getChannelData(0).slice();
+      r = await asr(a16)((txt, p) => set(it, txt, p ?? null));
+    }
+    set(it, 'Conferindo se já tem legenda…', null);
+    it.burned = await ocr;
+    it.useCaps = it.capsMode === 'on' || (it.capsMode === 'auto' && !it.burned);
+    if (r) {
+      it.text = r.text; let chunks = r.chunks;
+      if (!it.title) {
+        set(it, 'Criando o título…', null);
+        const ai = await aiTitle(it, chunks);
+        if (ai) { it.title = ai.title; if (ai.fixed) chunks = chunks.map((c, k) => ({ ...c, text: ai.fixed[k] })); it.msg = ''; }
+        else it.title = autoTitle(r.text);
+      }
+      it.caps = splitCaps(chunks, it.dur);
+    } else it.msg = 'Este vídeo não tem áudio: sem legenda e sem título automático.';
+    it.prepared = true; set(it, 'Pronto para gravar', null); if (sel === it.id) drawPreview();
+  } catch (e) { console.error(e); it.failed = true; set(it, 'Erro: ' + e.message, null, 'err'); }
+  it.busy = false;
+}
+function pickMime() {
+  return ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+    .find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+}
+// vídeo de trabalho: fica na tela (bem pequeno) para o celular não pausar a reprodução
+function workVideo(url) {
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+  Object.assign(v.style, { position: 'fixed', right: '0', bottom: '0', width: '2px', height: '2px', opacity: '0.01', pointerEvents: 'none' });
+  document.body.append(v); return v;
+}
+async function firstOk(list, test) { for (const x of list) { try { if ((await test(x)).supported) return x; } catch (e) {} } return null; }
+async function renderWC(it, v) {
+  if (!window.VideoEncoder || !window.Mp4Muxer) return null;
+  const vcodec = await firstOk(['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640032'], c => VideoEncoder.isConfigSupported({ codec: c, width: W, height: H, bitrate: 6e6, framerate: 30 }));
+  if (!vcodec) return null;
+  let acodec = null, ach = 0, asr = 0;
+  if (it.audio && window.AudioEncoder) {
+    ach = Math.min(2, it.audio.numberOfChannels); asr = it.audio.sampleRate;
+    acodec = await firstOk([['aac', 'mp4a.40.2'], ['opus', 'opus']], c => AudioEncoder.isConfigSupported({ codec: c[1], sampleRate: asr, numberOfChannels: ach, bitrate: 128000 }));
+  }
+  const target = new Mp4Muxer.ArrayBufferTarget();
+  const muxer = new Mp4Muxer.Muxer({ target, video: { codec: 'avc', width: W, height: H }, audio: acodec ? { codec: acodec[0], sampleRate: asr, numberOfChannels: ach } : undefined, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
+  let fail = null;
+  const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => fail = e });
+  venc.configure({ codec: vcodec, width: W, height: H, bitrate: 6e6, framerate: 30 });
+  // vídeo: toca o original e codifica cada quadro com o tempo exato dele
+  const rate = +$('spd').value || 1; v.playbackRate = rate;
+  let last = -1, n = 0, done = false;
+  const ended = new Promise(ok => v.onended = ok);
+  v.onpause = () => { if (!done && !v.ended && !v.seeking && !waiting) v.play().catch(() => {}); };
+  let waiting = false;
+  const onFrame = async (now, meta) => {
+    if (done) return;
+    const t = meta ? meta.mediaTime : v.currentTime;
+    if (t > last + 0.001) {
+      last = t; drawFrame(rx, it, v, t);
+      const f = new VideoFrame(rc, { timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / 30) });
+      venc.encode(f, { keyFrame: n++ % 60 === 0 }); f.close();
+      it.p = Math.min(1, t / it.dur); it.st = `Gravando… ${Math.floor(it.p * 100)}%`; refresh(it);
+      if (venc.encodeQueueSize > 8) { waiting = true; v.pause(); while (venc.encodeQueueSize > 2) await new Promise(r => setTimeout(r, 15)); waiting = false; v.play().catch(() => {}); }
+    }
+    if (!done) v.requestVideoFrameCallback ? v.requestVideoFrameCallback(onFrame) : requestAnimationFrame(() => onFrame());
+  };
+  v.requestVideoFrameCallback ? v.requestVideoFrameCallback(onFrame) : requestAnimationFrame(() => onFrame());
+  await v.play();
+  await ended; done = true;
+  if (fail) throw fail;
+  await venc.flush(); venc.close();
+  // áudio: codifica o áudio original inteiro de uma vez
+  if (acodec) {
+    const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: e => fail = e });
+    aenc.configure({ codec: acodec[1], sampleRate: asr, numberOfChannels: ach, bitrate: 128000 });
+    const ch = [...Array(ach)].map((_, k) => it.audio.getChannelData(k)), len = it.audio.length, step = 4096;
+    for (let o = 0; o < len; o += step) {
+      const nf = Math.min(step, len - o), buf = new Float32Array(nf * ach);
+      for (let k = 0; k < ach; k++) buf.set(ch[k].subarray(o, o + nf), k * nf);
+      const ad = new AudioData({ format: 'f32-planar', sampleRate: asr, numberOfFrames: nf, numberOfChannels: ach, timestamp: Math.round(o / asr * 1e6), data: buf });
+      aenc.encode(ad); ad.close();
+      if (aenc.encodeQueueSize > 20) await new Promise(r => setTimeout(r, 5));
+    }
+    await aenc.flush(); aenc.close();
+  }
+  if (fail) throw fail;
+  muxer.finalize();
+  return { blob: new Blob([target.buffer], { type: 'video/mp4' }), ext: 'mp4' };
+}
+async function renderMR(it, v) {
+  const a = audioCtx(); const stream = rc.captureStream(30); let src = null;
+  if (it.audio) { const dest = a.createMediaStreamDestination(); src = a.createBufferSource(); src.buffer = it.audio; src.connect(dest); dest.stream.getAudioTracks().forEach(t => stream.addTrack(t)); }
+  const mime = pickMime(); const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8e6 } : undefined);
+  const parts = []; rec.ondataavailable = e => e.data.size && parts.push(e.data); const stopped = new Promise(ok => rec.onstop = ok);
+  drawFrame(rx, it, v, 0); rec.start();
+  let on = true; const tick = () => { if (!on) return; drawFrame(rx, it, v, v.currentTime); const p = v.currentTime / it.dur; it.p = p; it.st = `Gravando… ${Math.floor(p * 100)}%`; refresh(it); v.requestVideoFrameCallback ? v.requestVideoFrameCallback(tick) : requestAnimationFrame(tick); };
+  const ended = new Promise(ok => v.onended = ok);
+  v.onpause = () => { if (on && !v.ended) v.play().catch(() => {}); };
+  await v.play(); if (src) src.start(); tick();
+  await ended;
+  on = false; drawFrame(rx, it, v, it.dur); await new Promise(r => setTimeout(r, 150)); rec.stop(); await stopped;
+  const type = (mime || 'video/webm').split(';')[0];
+  return { blob: new Blob(parts, { type }), ext: type.includes('mp4') ? 'mp4' : 'webm' };
+}
+async function render(it) {
+  it.busy = true; set(it, 'Gravando… 0%', 0);
+  const v = workVideo(it.url);
+  try {
+    await new Promise((ok, no) => { if (v.readyState >= 2) ok(); else { v.onloadeddata = ok; v.onerror = () => no(new Error('não consegui abrir o vídeo')); } });
+    let r = null;
+    try { r = await renderWC(it, v); } catch (e) { console.warn('WebCodecs falhou, usando gravação em tempo real', e); r = null; v.currentTime = 0; v.playbackRate = 1; await new Promise(ok => { v.onseeked = ok; setTimeout(ok, 1500); }); }
+    if (!r) r = await renderMR(it, v);
+    it.blob = r.blob; it.ext = r.ext; it.audio = null; set(it, 'Pronto ✓', null, 'ok');
+  } catch (e) { console.error(e); it.failed = true; set(it, 'Erro ao gravar: ' + e.message, null, 'err'); }
+  v.remove(); it.busy = false;
+}
+
+/* ---------- baixar ---------- */
+const used = new Set();
+function fname(it) {
+  if (it.fname) return it.fname;
+  let b = (it.title || it.name.replace(/\.[^.]+$/, '')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, ' ').slice(0, 60) || 'video';
+  let n = b, i = 2; while (used.has(n.toLowerCase())) n = `${b} ${i++}`; used.add(n.toLowerCase()); return it.fname = n + '.' + it.ext;
+}
+function dlBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+function saveOne(it, msg) { dlBlob(it.blob, fname(it)); it.saved = true; msg.textContent = 'Baixado!'; update(); }
+$('zip').onclick = async () => {
+  const items = Q.filter(x => x.blob && !x.saved); if (!items.length) { $('mtxt').textContent = 'Todos os vídeos prontos já foram baixados.'; return; }
+  $('zip').disabled = true;
+  for (const [k, it] of items.entries()) { $('mtxt').textContent = `Baixando ${k + 1} de ${items.length}… (se o navegador perguntar, permita vários downloads)`; dlBlob(it.blob, fname(it)); it.saved = true; refresh(it); await new Promise(r => setTimeout(r, 900)); }
+  $('mtxt').textContent = `${items.length} vídeos baixados.`; update();
+};
+$('clear').onclick = () => { for (const it of [...Q]) if (it.saved && !it.busy) { URL.revokeObjectURL(it.url); it.el.remove(); Q.splice(Q.indexOf(it), 1); } if (!Q.find(x => x.id === sel)) select(Q[0]?.id ?? null); update(); };
+
+document.fonts && Promise.all(['40px Bangers', '800 40px Poppins'].map(f => document.fonts.load(f))).then(drawPreview).catch(() => {});
+drawPreview();
+window.__Q = Q;
+}
+</script>
+</body>
+</html>
