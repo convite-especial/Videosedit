@@ -40,8 +40,10 @@ h1{font-size:clamp(32px,6vw,48px)}header p{margin:6px 0 0;color:var(--mut);max-w
 .pick{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .thumb{width:54px;height:96px;border-radius:8px;background:var(--card) center/cover;border:1px solid var(--line);flex:none}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
-.sz{display:grid;grid-template-columns:minmax(0,1fr) 2.5em;align-items:center;gap:8px}
-.sz label{grid-column:1/-1;font-weight:600;font-size:14px}.sz input{width:100%;accent-color:var(--acc);height:40px}.sz output{text-align:right}
+.sz{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:8px}
+.sz label{grid-column:1/-1;font-weight:600;font-size:14px}
+.sz button{height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:24px;font-weight:600;cursor:pointer;touch-action:manipulation}
+.sz output{text-align:center;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
 select{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font-size:16px}
 .f{font-weight:600;font-size:14px;display:block;margin-bottom:4px}
 .bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
@@ -79,8 +81,8 @@ select{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line
         <p class="small" style="margin:6px 0 0">Fica salva neste aparelho.</p></div>
       </div>
       <div class="grid2">
-        <div class="sz"><label for="tsz">Tamanho do título</label><input type="range" id="tsz" min="6" max="14" value="10"><output id="tszo">10</output></div>
-        <div class="sz"><label for="csz">Tamanho da legenda</label><input type="range" id="csz" min="5" max="12" value="8"><output id="cszo">8</output></div>
+        <div class="sz"><label>Tamanho do título</label><button type="button" data-k="tsz" data-d="-1" aria-label="Diminuir título">−</button><output id="tszo">10</output><button type="button" data-k="tsz" data-d="1" aria-label="Aumentar título">+</button><input type="hidden" id="tsz" value="10" data-min="6" data-max="14"></div>
+        <div class="sz"><label>Tamanho da legenda</label><button type="button" data-k="csz" data-d="-1" aria-label="Diminuir legenda">−</button><output id="cszo">8</output><button type="button" data-k="csz" data-d="1" aria-label="Aumentar legenda">+</button><input type="hidden" id="csz" value="8" data-min="5" data-max="12"></div>
         <div><label class="f" for="tmode">Título e correção da legenda</label>
           <select id="tmode"><option value="ai">Com IA do Google (chave grátis)</option><option value="auto">Automático (sem IA)</option></select></div>
         <div><label class="f" for="gkey">Chave do Google AI Studio</label>
@@ -124,7 +126,12 @@ const COLORS = ['#FFE81A', '#3CFF2E', '#FFFFFF'];
 /* ---------- preferências ---------- */
 const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 for (const id of ['tsz', 'csz', 'ccol', 'spd', 'tmode', 'gkey', 'gmodel']) { const v = ls.get('ed-' + id); if (v) $(id).value = v; }
-['tsz', 'csz'].forEach(id => { $(id + 'o').textContent = $(id).value; $(id).oninput = () => { $(id + 'o').textContent = $(id).value; ls.set('ed-' + id, $(id).value); drawPreview(); }; });
+// tamanhos só mudam com toque nos botões − e + (nada de barra deslizante que muda ao rolar a tela)
+['tsz', 'csz'].forEach(id => { $(id + 'o').textContent = $(id).value; });
+document.querySelectorAll('.sz button').forEach(b => b.onclick = () => {
+  const inp = $(b.dataset.k), v = Math.min(+inp.dataset.max, Math.max(+inp.dataset.min, (+inp.value || 0) + +b.dataset.d));
+  inp.value = v; $(b.dataset.k + 'o').textContent = v; ls.set('ed-' + b.dataset.k, v); drawPreview();
+});
 $('spd').onchange = () => ls.set('ed-spd', $('spd').value);
 $('tmode').onchange = () => ls.set('ed-tmode', $('tmode').value);
 $('gkey').onchange = () => ls.set('ed-gkey', $('gkey').value.trim());
