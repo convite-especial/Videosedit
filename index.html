@@ -182,6 +182,9 @@ function drawFrame(c, it, vid, t) {
   }
 }
 
+// o celular só aguenta poucos vídeos abertos ao mesmo tempo: fecha cada um assim que termina de usar
+function freeVideo(v) { try { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); } catch (e) {} }
+
 /* ---------- prévia ---------- */
 const pv = document.createElement('video'); pv.muted = false; pv.playsInline = true; pv.preload = 'auto';
 let praf = 0;
@@ -325,6 +328,7 @@ async function hasBurnedCaptions(it) {
       return { key: w.text.toLowerCase().replace(/[^a-zà-ÿ0-9]/g, '') + '@' + Math.round(x * 8) + ',' + Math.round(y * 8), x, y, len: w.text.replace(/[^A-Za-zÀ-ÿ]/g, '').length, conf: w.confidence };
     }));
   }
+  freeVideo(v);
   const count = {}; frames.forEach(f => new Set(f.map(w => w.key)).forEach(k => count[k] = (count[k] || 0) + 1));
   // texto parado no mesmo lugar (marca d'água, logotipo, título fixo) é ignorado
   const capFrames = frames.filter(f => f.some(w => count[w.key] < Math.ceil(N / 2) && w.len >= 3 && w.conf >= 85 && w.x > 0.12 && w.x < 0.88)).length;
@@ -391,12 +395,18 @@ async function renderLoop() {
 async function prepare(it) {
   try {
     it.busy = true; set(it, 'Lendo o vídeo…', null);
-    const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.src = it.url;
-    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('formato de vídeo não suportado')); });
+    let v = null;
+    for (let tries = 0; ; tries++) {
+      v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.src = it.url;
+      const okLoad = await new Promise(ok => { v.onloadeddata = () => ok(true); v.onerror = () => ok(false); setTimeout(() => ok(v.readyState >= 2), 15000); });
+      if (okLoad) break;
+      freeVideo(v); if (tries >= 2) throw new Error('não consegui abrir este vídeo (formato não suportado pelo navegador)');
+      await new Promise(r => setTimeout(r, 2000));
+    }
     it.vw = v.videoWidth || 9; it.vh = v.videoHeight || 16; it.dur = v.duration;
     v.currentTime = Math.min(1, it.dur / 3); await new Promise(ok => { v.onseeked = ok; setTimeout(ok, 2000); });
     const tc = document.createElement('canvas'); tc.width = 112; tc.height = Math.round(112 * it.vh / it.vw); tc.getContext('2d').drawImage(v, 0, 0, tc.width, tc.height);
-    it.thumb = tc.toDataURL('image/jpeg', .7); const pc = document.createElement('canvas'); pc.width = 360; pc.height = Math.round(360 * it.vh / it.vw); pc.getContext('2d').drawImage(v, 0, 0, pc.width, pc.height); it.poster = pc;
+    it.thumb = tc.toDataURL('image/jpeg', .7); const pc = document.createElement('canvas'); pc.width = 360; pc.height = Math.round(360 * it.vh / it.vw); pc.getContext('2d').drawImage(v, 0, 0, pc.width, pc.height); it.poster = pc; freeVideo(v);
     if (sel === it.id) drawPreview();
     set(it, 'Separando o áudio…', null);
     try { it.audio = await audioCtx().decodeAudioData(await it.file.arrayBuffer()); } catch (e) { it.audio = null; }
@@ -516,7 +526,7 @@ async function render(it) {
     if (!r) r = await renderMR(it, v);
     it.blob = r.blob; it.ext = r.ext; it.audio = null; set(it, 'Pronto ✓', null, 'ok');
   } catch (e) { console.error(e); it.failed = true; set(it, 'Erro ao gravar: ' + e.message, null, 'err'); }
-  v.remove(); it.busy = false;
+  freeVideo(v); it.busy = false;
 }
 
 /* ---------- baixar ---------- */
